@@ -66,6 +66,16 @@ def search(tenant, vector, groups, owner, limit=5):
     return [{'id': m.id, 'score': m.score, 'metadata': m.metadata or {}}
             for m in result.matches]
 
-def delete_document(tenant, ids):
-    if ids:
-        index().delete(ids=ids, namespace=namespace(tenant))
+def delete_document(tenant, document_id):
+    """Remove every vector of a document, including copies made with another AI provider."""
+    idx = index()
+    existing = idx.describe_index_stats().namespaces or {}
+    for name in ('tenant-' + tenant, 'tenant-' + tenant + '-gemini'):
+        if name not in existing:
+            continue
+        # Vector ids are "<document id>:<version>:<chunk>".
+        ids = []
+        for page in idx.list(prefix=f'{document_id}:', namespace=name):
+            ids.extend(getattr(item, 'id', item) for item in getattr(page, 'vectors', page))
+        for i in range(0, len(ids), 1000):
+            idx.delete(ids=ids[i:i + 1000], namespace=name)

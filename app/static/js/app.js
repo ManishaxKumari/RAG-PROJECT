@@ -13,27 +13,28 @@ let toastTimer;
 function toast(message) {
   $('toast').textContent = message;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('toast').textContent = ''; }, 4000);
+  toastTimer = setTimeout(() => { $('toast').textContent = ''; }, Math.max(4000, message.length * 70));
 }
 
-async function api(path, body) {
+async function api(path, body, method = body ? 'POST' : 'GET') {
   let res;
   try {
-    res = await fetch(path, body && {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    res = await fetch(path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw Error('Can’t reach Atlas. Check that it’s still running, then try again.');
   }
   const data = await res.json().catch(() => null);
   if (res.ok && data) return data;
+  if (res.status === 401) location.href = '/login';
   const detail = typeof data?.detail === 'string' ? data.detail : '';
   if (detail.startsWith('Input guardrail')) {
-    throw Error('This question was blocked by the safety filter. Try wording it differently.');
+    throw Object.assign(Error('This question was blocked by the safety filter. Try wording it differently.'), { blocked: true });
   }
-  throw Error(detail || 'Something went wrong while answering. Wait a moment, then try again.');
+  throw Error(detail || 'Something went wrong. Wait a moment, then try again.');
 }
 
 const formatDate = value => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -113,8 +114,7 @@ function addInline(parent, text, onCite) {
     if (/^\*\*.+\*\*$/.test(part)) addInline(parent.appendChild(el('strong')), part.slice(2, -2), onCite);
     else if (/^`.+`$/.test(part)) parent.append(el('code', { textContent: part.slice(1, -1) }));
     else if (/^\[\d/.test(part)) {
-      // Answers restored from history have no saved sources, so their markers are left out.
-      for (const number of onCite ? part.match(/\d+/g) : []) {
+      for (const number of part.match(/\d+/g)) {
         parent.append(el('button', { type: 'button', className: 'cite', textContent: `[${number}]`, ariaLabel: `Show source ${number}`, onclick: () => onCite(number) }));
       }
     } else parent.append(part);
@@ -122,6 +122,8 @@ function addInline(parent, text, onCite) {
 }
 
 function renderAnswer(text, onCite) {
+  // Answers restored from history have no saved sources, so their markers are left out.
+  if (!onCite) text = text.replace(/\s*\[\d+(?:\s*,\s*\d+)*\]/g, '');
   const root = el('div', { className: 'answer' });
   let block = null;
   for (const raw of text.split('\n')) {
@@ -146,7 +148,22 @@ function renderAnswer(text, onCite) {
   return root;
 }
 
+// The wording the assistant is told to use when the documents don't cover a question.
+const NOT_FOUND = /(cannot|can't|could not|couldn't) find (an authorized|a supported|supporting evidence|enough|sufficient)/i;
+
+function plainAnswer(text) {
+  return NOT_FOUND.test(text) && text.length < 200 ? 'I couldn’t find an answer to that in your documents.' : text;
+}
+
 function renderResult(result) {
+  if (result.status === 'pending_approval') {
+    refreshPending();
+    return [el('p', {}, 'This needs a decision before anything happens. It’s waiting in ', el('a', { href: '#approvals', textContent: 'Approvals' }), '.')];
+  }
+  const answer = plainAnswer(result.answer);
+  if (result.status === 'no_evidence' || answer !== result.answer) {
+    return [el('p', { textContent: answer }), el('p', {}, el('a', { href: '#documents', textContent: 'Add a document' }))];
+  }
   const nodes = [];
   const cited = new Set((result.answer.match(/\[\d+(?:\s*,\s*\d+)*\]/g) || []).flatMap(m => m.match(/\d+/g)));
   // Search also returns loose matches, so only list the passages the answer used.
@@ -169,12 +186,9 @@ function renderResult(result) {
         el('blockquote', { textContent: excerpt })));
     }
     nodes.push(list, feedbackRow());
+  } else if (result.sources?.length) {
+    nodes.push(el('p', { className: 'muted small', textContent: 'This answer doesn’t point to a passage in your documents.' }));
   }
-  if (result.status === 'pending_approval') {
-    nodes.push(el('p', {}, el('a', { href: '#approvals', textContent: 'Go to approvals' })));
-    refreshPending();
-  }
-  if (result.status === 'no_evidence') nodes.push(el('p', {}, el('a', { href: '#documents', textContent: 'Add a document' })));
   return nodes;
 }
 
@@ -218,7 +232,9 @@ async function ask(question, retryOf) {
   } catch (error) {
     waiting.replaceWith(
       el('p', { className: 'bad', textContent: error.message }),
-      el('button', { type: 'button', textContent: 'Try again', onclick: () => ask(question, exchange) }));
+      error.blocked
+        ? el('button', { type: 'button', textContent: 'Edit question', onclick: () => setQuestion(question) })
+        : el('button', { type: 'button', textContent: 'Try again', onclick: () => ask(question, exchange) }));
   } finally {
     busy = false;
     $('send').disabled = $('newChat').disabled = false;
@@ -256,7 +272,7 @@ async function restoreConversation() {
     let exchange;
     for (const m of messages) {
       if (m.role === 'user') exchange = addExchange(m.content);
-      else exchange?.append(renderAnswer(m.content));
+      else exchange?.append(renderAnswer(plainAnswer(m.content)));
     }
     exchange?.scrollIntoView({ block: 'start' });
   } catch { /* Start with an empty page if the old conversation can't be loaded. */ }
@@ -300,11 +316,27 @@ async function loadDocuments() {
           loadDocuments();
         } }));
       }
+      if (d.status !== 'processing' || Date.now() - new Date(d.created_at) > 3600000) {
+        row.append(el('button', { type: 'button', className: 'text-button bad', textContent: 'Delete', ariaLabel: `Delete ${d.title}`, onclick: event => removeDocument(d, event.target) }));
+      }
       return row;
     }));
   } catch (error) {
     $('docList').replaceChildren(el('li', { className: 'bad', textContent: error.message }));
   }
+}
+
+async function removeDocument(doc, button) {
+  if (!await askToConfirm('Delete this document?', `${doc.title} will be removed, and Atlas will stop using it in answers.`, 'Delete')) return;
+  button.disabled = true;
+  button.textContent = 'Deleting…';
+  try {
+    await api(`/api/documents/${doc.id}`, null, 'DELETE');
+    toast(`${doc.title} was deleted.`);
+  } catch (error) {
+    toast(error.message);
+  }
+  loadDocuments();
 }
 
 async function upload(file) {
@@ -358,10 +390,10 @@ async function refreshPending() {
   try { showPending((await api('/api/approvals')).approvals); } catch { /* The count is optional. */ }
 }
 
-function confirmDecision(approval, approve) {
-  $('confirmTitle').textContent = approve ? 'Approve this request?' : 'Reject this request?';
-  $('confirmText').textContent = `“${approval.question}”`;
-  $('confirmYes').textContent = approve ? 'Approve' : 'Reject';
+function askToConfirm(title, text, action) {
+  $('confirmTitle').textContent = title;
+  $('confirmText').textContent = text;
+  $('confirmYes').textContent = action;
   const dialog = $('confirm');
   dialog.returnValue = 'no';
   dialog.showModal();
@@ -381,7 +413,7 @@ async function loadApprovals() {
       const actions = el('span', { className: 'actions' });
       for (const [label, approve] of [['Reject', false], ['Approve', true]]) {
         actions.append(el('button', { type: 'button', textContent: label, onclick: async () => {
-          if (!await confirmDecision(a, approve)) return;
+          if (!await askToConfirm(`${label} this request?`, `“${a.question}”`, label)) return;
           try {
             await api(`/api/approvals/${encodeURIComponent(a.id)}/decision`, { approve });
             toast(approve ? 'Approved.' : 'Rejected.');

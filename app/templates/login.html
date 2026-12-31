@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex">
+<title>Sign in – Atlas</title>
+<link rel="stylesheet" href="/static/css/styles.css?v=black-7">
+</head>
+<body>
+<main class="wrap login">
+  <h1>Atlas</h1>
+  <form method="post" action="/login">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus{% if error %} aria-invalid="true" aria-describedby="error"{% endif %}>
+    {% if error %}<p id="error" class="bad small" role="alert">{{ error }}</p>{% endif %}
+    <button class="primary">Sign in</button>
+  </form>
+</main>
+</body>
+</html>

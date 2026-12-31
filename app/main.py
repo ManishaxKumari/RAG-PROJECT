@@ -1,16 +1,21 @@
+import logging
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from botocore.exceptions import ClientError
 from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from app.observability import initialize
+from app.auth import require_password, router as auth_router
 from app.demo_context import principal, Principal
 from app.aws import client
 from app.config import settings
 from app.db import connection, audit
+from app.vector import delete_document
 from app.rag import chat
 from app.guardrails import check_input, classify_input
 from app.memory import history, save_turn, list_messages
@@ -19,8 +24,12 @@ from worker.ingest import process_s3_key
 initialize()
 
 
+log=logging.getLogger('atlas.api')
+
 BASE=Path(__file__).resolve().parent
 app=FastAPI(title='Atlas Enterprise RAG',docs_url='/api/docs')
+app.middleware('http')(require_password)
+app.include_router(auth_router)
 app.mount('/static',StaticFiles(directory=BASE/'static'),name='static')
 templates=Jinja2Templates(directory=BASE/'templates')
 
@@ -43,7 +52,7 @@ class Feedback(BaseModel):
 @app.get('/',response_class=HTMLResponse)
 def home(request:Request):
     return templates.TemplateResponse('index.html',{'request':request,'region':settings().aws_region,
-        'mode':'single-workspace demo'})
+        'mode':'single-workspace demo','password_on':bool(settings().app_password)})
 
 
 
@@ -107,6 +116,34 @@ def documents(p:Principal=Depends(principal)):
             WHERE tenant_id=%s AND (allowed_groups && %s::text[] OR owner_sub=%s)
             ORDER BY created_at DESC LIMIT 100''',(p.tenant,list(p.groups),p.subject)).fetchall()
     return {'documents':rows}
+
+@app.delete('/api/documents/{document_id}')
+def remove_document(document_id:uuid.UUID,p:Principal=Depends(principal)):
+    with connection() as conn:
+        # The row stays locked until everything is removed, so ingestion can't start meanwhile.
+        row=conn.execute('''SELECT title,s3_key,status,created_at FROM documents
+            WHERE id=%s AND tenant_id=%s AND (owner_sub=%s OR %s) FOR UPDATE''',
+            (document_id,p.tenant,p.subject,p.admin)).fetchone()
+        if not row: raise HTTPException(404,'This document was already deleted.')
+        # A document still "processing" after an hour was interrupted and can be removed.
+        if row['status']=='processing' and datetime.now(timezone.utc)-row['created_at']<timedelta(hours=1):
+            raise HTTPException(409,'This document is still being read. Wait until it finishes, then delete it.')
+        # S3 goes first: if AWS refuses, nothing has been removed. Every step is safe to repeat.
+        try:
+            client('s3').delete_object(Bucket=settings().s3_bucket,Key=row['s3_key'])
+        except ClientError as exc:
+            if exc.response['Error']['Code']=='AccessDenied':
+                raise HTTPException(403,'AWS doesn’t allow Atlas to delete files yet. Add the s3:DeleteObject permission, then try again. Nothing was deleted.') from exc
+            log.exception('S3 delete failed for document %s',document_id)
+            raise HTTPException(502,'The file couldn’t be deleted from storage. Try again.') from exc
+        try:
+            delete_document(p.tenant,document_id)
+        except Exception as exc:
+            log.exception('Vector delete failed for document %s',document_id)
+            raise HTTPException(502,'The document was only partly deleted. Delete it again to finish.') from exc
+        conn.execute('DELETE FROM documents WHERE id=%s',(document_id,))
+        audit(conn,p.subject,p.tenant,'document_deleted',{'document_id':str(document_id),'title':row['title']})
+    return {'deleted':True}
 
 
 

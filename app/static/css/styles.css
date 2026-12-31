@@ -60,7 +60,8 @@ button:hover { border-color: var(--muted); }
 .primary { background: var(--text); border-color: var(--text); color: #000; font-weight: 600; }
 .primary:hover { background: #fff; border-color: #fff; }
 button:disabled { opacity: .45; cursor: default; }
-.text-button { padding: 4px 0; border: 0; color: var(--link); text-align: left; }
+.text-button { flex-shrink: 0; padding: 4px 0; border: 0; color: var(--link); text-align: left; }
+.text-button.bad { color: var(--bad); }
 .text-button:hover { text-decoration: underline; }
 
 /* Lists */
@@ -76,8 +77,9 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* Ask */
 .ask { display: flex; flex-direction: column; min-height: calc(100dvh - 58px); padding-bottom: 0; }
-.exchange { padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--line); scroll-margin-top: 80px; }
-.exchange:last-child { border-bottom: 0; margin-bottom: 0; }
+.exchange { padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--line); scroll-margin-top: 106px; }
+/* Leaves room so a new question can always scroll to the top. */
+.exchange:last-child { min-height: calc(100dvh - 236px); border-bottom: 0; margin-bottom: 0; }
 .exchange h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer { overflow-wrap: anywhere; }
 .answer ul, .answer ol { margin: 0 0 12px; padding-left: 24px; }
@@ -87,7 +89,7 @@ button:disabled { opacity: .45; cursor: default; }
 .cite:hover { text-decoration: underline; }
 
 .sources { margin: 20px 0 0; }
-.sources details { border-left: 2px solid var(--line-strong); padding: 2px 0 2px 14px; margin-bottom: 8px; }
+.sources details { border-left: 2px solid var(--line-strong); padding: 2px 0 2px 14px; margin-bottom: 8px; scroll-margin: 110px 0 150px; }
 .sources details[open] { border-left-color: var(--link); }
 .sources summary { cursor: pointer; font-size: 15px; overflow-wrap: anywhere; }
 .sources blockquote { margin: 8px 0 6px; color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
@@ -129,7 +131,7 @@ dialog h2 { margin: 0 0 8px; font-size: 19px; }
 dialog p { overflow-wrap: anywhere; }
 dialog .actions { justify-content: flex-end; margin-top: 20px; }
 
-#toast { position: fixed; left: 50%; bottom: 32px; z-index: 3; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 6px; background: var(--text); color: #000; transform: translateX(-50%); }
+#toast { position: fixed; width: max-content; left: 50%; bottom: 32px; z-index: 3; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 6px; background: var(--text); color: #000; transform: translateX(-50%); }
 #toast:empty { display: none; }
 
 @media (max-width: 600px) {
@@ -140,11 +142,26 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   nav a { padding: 10px 0 8px; font-size: 15px; }
   .view { padding-top: 28px; }
   .ask { min-height: calc(100dvh - 88px); padding-bottom: 0; }
-  .exchange { scroll-margin-top: 108px; }
+  .exchange { scroll-margin-top: 116px; }
+  .exchange:last-child { min-height: calc(100dvh - 246px); }
   h1 { font-size: 24px; }
   .rows li { flex-wrap: wrap; }
   .row-main { flex-basis: 100%; }
   .composer { padding-bottom: 12px; }
   .composer-row { gap: 12px; }
   .composer-row .small { font-size: 13px; }
+}
+
+/* Sign in */
+.login { max-width: 368px; padding-top: 22vh; }
+.login label { display: block; margin: 20px 0 6px; }
+.login input { width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--raised); color: var(--text); font: inherit; }
+.login input:focus { outline: 0; border-color: var(--link); }
+.login p { margin: 8px 0 0; }
+.login button { width: 100%; margin-top: 16px; padding: 10px; }
+.sign-out { margin-left: auto; }
+.sign-out .text-button { color: var(--muted); }
+@media (max-width: 600px) {
+  .top-row { position: relative; }
+  .sign-out { position: absolute; top: 8px; right: 16px; }
 }
