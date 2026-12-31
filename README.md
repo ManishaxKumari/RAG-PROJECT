@@ -79,7 +79,7 @@ flowchart TD
     API -.->|Configured traces| RIUS[GlassFlow Rius]
 ```
 
-> **Ingestion note:** In the reference implementation, upload completion can perform ingestion synchronously. For larger documents and production traffic, move ingestion to a durable asynchronous worker or job service.
+
 
 ### AWS CI/CD deployment architecture
 
@@ -129,7 +129,7 @@ flowchart LR
 └── .github/workflows/         # GitHub Actions pipelines
 ```
 
-> Repository layout reflects the project modules discussed here; keep this section aligned with the files in your actual GitHub repository. The CI/CD workflow must be added if it is not yet committed.
+
 
 ## Prerequisites
 
@@ -399,22 +399,6 @@ Additional project documents may include:
 - `docs/HITL_GUARDRAILS.md` — approval and guardrail behavior
 - `docs/RIUS_OBSERVABILITY.md` — tracing configuration and privacy
 - `docs/APPROVALS_TROUBLESHOOTING.md` — approval dashboard troubleshooting
-
-Keep the documentation links aligned with the files included in your repository.
-
-## Project Scope
-
-The project does **not** require Node.js, Kubernetes, Terraform, Amazon SQS, AWS RDS, or an MCP server. The reference application uses a demonstration principal rather than real authentication. HITL approval is a decision-recording workflow, not an automated action executor.
-
-## Contributing
-
-Issues and pull requests are welcome where enabled. For substantial changes, describe the motivation, implementation approach, testing performed, and any infrastructure or configuration impact. Never include credentials or private organizational documents in a pull request.
-
-## License
-
-**License not yet specified.** Add a `LICENSE` file and update this section if you intend to release the repository under an open-source license.
-
----
 
 <div align="center">
 
