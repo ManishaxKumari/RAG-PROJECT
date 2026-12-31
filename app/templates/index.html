@@ -1,15 +1,80 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Atlas | Enterprise Knowledge</title><link rel="stylesheet" href="/static/css/styles.css?v=chat-scroll-1"></head>
-<body><div class="shell"><aside class="sidebar"><div class="logo">✦ <span>ATLAS</span><small>Enterprise AI</small></div>
-<div class="eyebrow">WORKSPACE</div><button class="nav active" id="chatTab">◈ &nbsp; Knowledge chat</button>
-<button class="nav" id="docsTab">▤ &nbsp; Documents</button><button class="nav" id="approvalTab">✓ &nbsp; Approvals</button><button class="nav" id="adminTab">◫ &nbsp; Metrics</button>
-<div class="sidebottom">Single-workspace demo · No login</div></aside>
-<main><header><div><span class="eyebrow">YOUR WORKSPACE / KNOWLEDGE</span><h1 id="heading">Ask your organization's knowledge</h1></div><div class="pill">● AWS-powered</div></header>
-<section id="chatView" class="panel"><div class="hero"><div class="spark">✦</div><h2>What can I help you find?</h2><p>Ask questions about your approved documents. Every answer includes its evidence.</p>
-<div class="suggestions"><button data-q="What is our leave policy?">Leave policy ↗</button><button data-q="Summarize the onboarding process">Onboarding ↗</button><button data-q="What are the IT security rules?">IT security ↗</button></div></div>
-<button type="button" id="newChat">+ New conversation</button><div id="messages" aria-live="polite"></div><form id="chatForm" class="composer"><textarea id="question" rows="2" placeholder="Ask a question about company knowledge..." required></textarea><button type="submit">Send ↗</button></form><div class="hint">Answers may be inaccurate. Verify source passages before taking action.</div></section>
-<section id="docsView" class="panel hidden"><h2>Knowledge library</h2><p>Upload an approved PDF, DOCX, TXT or Markdown file. Use non-sensitive demo documents only.</p><form id="uploadForm"><input id="file" type="file" accept=".pdf,.docx,.txt,.md" required><button>Upload document</button></form><div id="docs"></div></section>
-<section id="approvalView" class="panel hidden"><div class="section-header"><div><h2>Human-in-the-loop approvals</h2><p>Review pending requests. Approving records a decision only; no document is deleted or exported.</p></div><button type="button" id="refreshApprovals">Refresh</button></div><div id="approvalSummary" role="status"></div><div id="approvalList" aria-live="polite"></div></section>
-<section id="adminView" class="panel hidden"><h2>Workspace metrics</h2><pre id="metrics">Loading metrics...</pre><h2>Guardrail events</h2><pre id="guardrailMetrics">Loading guardrail metrics...</pre></section>
-<div id="toast" role="status"></div></main></div>
-<script src="/static/js/app.js?v=chat-scroll-1"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Atlas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fff'/%3E%3Cpath d='M8 25 16 7l8 18M11 19h10' fill='none' stroke='%23000' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/css/styles.css?v=black-1">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#ask">Atlas</a>
+    <nav aria-label="Main">
+      <a href="#ask">Ask</a>
+      <a href="#documents">Documents</a>
+      <a href="#approvals">Approvals<span id="pendingCount"></span></a>
+      <a href="#activity">Activity</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="ask" class="view ask">
+    <div id="intro">
+      <h1>Ask about your documents</h1>
+      <p id="introText" class="muted">Checking your documents…</p>
+      <ul id="introDocs" class="rows"></ul>
+    </div>
+    <div id="thread" aria-live="polite"></div>
+    <form id="askForm" class="composer">
+      <label class="sr-only" for="question">Your question</label>
+      <textarea id="question" rows="1" maxlength="2000" placeholder="Type your question"></textarea>
+      <div class="composer-row">
+        <button type="button" id="newChat" class="text-button" hidden>Start over</button>
+        <span class="muted small">Answers can be wrong. Check the source.</span>
+        <button id="send" class="primary">Ask</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="documents" class="view" hidden>
+    <h1>Documents</h1>
+    <p class="muted">Atlas answers questions using only the files you add here.</p>
+    <div id="drop" class="drop">
+      <p><label for="file" class="button primary">Choose files</label>
+      <input id="file" class="sr-only" type="file" accept=".pdf,.docx,.txt,.md" multiple>
+      <span class="drop-hint">or drop them here</span></p>
+      <p class="muted small">PDF, Word, TXT or Markdown, up to 10 MB each. Scanned pages can’t be read.</p>
+    </div>
+    <ul id="uploads" class="rows" aria-live="polite"></ul>
+    <ul id="docList" class="rows"></ul>
+  </section>
+
+  <section id="approvals" class="view" hidden>
+    <h1>Approvals</h1>
+    <p class="muted">Questions that ask to delete, export or send something wait here for a decision. Approving one only records your decision. Nothing is deleted or sent.</p>
+    <div id="approvalList"></div>
+  </section>
+
+  <section id="activity" class="view" hidden>
+    <h1>Activity</h1>
+    <div id="activityBody"></div>
+  </section>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle"></h2>
+  <p id="confirmText"></p>
+  <p class="muted small">You can’t change this later.</p>
+  <form method="dialog" class="actions">
+    <button value="no" autofocus>Cancel</button>
+    <button value="yes" id="confirmYes" class="primary"></button>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+<script src="/static/js/app.js?v=black-1"></script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 import json
 from functools import lru_cache
 import boto3
+from botocore.config import Config
+from app import gemini
 from app.config import settings
 from app.observability import trace
 
@@ -16,11 +18,20 @@ def client(service):
         options.update(aws_access_key_id=s.aws_access_key_id,
                        aws_secret_access_key=s.aws_secret_access_key)
        
+    if service == 's3':
+        # Presigned URLs must use the regional host: the global one redirects new buckets
+        # outside us-east-1, which breaks browser uploads.
+        options['config'] = Config(signature_version='s3v4', s3={'addressing_style': 'virtual'})
     return boto3.client(service, **options)
 
 
 @trace("embed")
-def embed(text):
+def embed(text, title=None):
+    """Embed a search query, or a document passage when title is given."""
+    if settings().ai_provider == 'gemini':
+        # Gemini expects queries and passages in different formats.
+        return gemini.embed(f'title: {title} | text: {text}' if title else
+                            f'task: question answering | query: {text}')
     body = json.dumps({'inputText': text, 'dimensions': settings().embed_dim, 'normalize': True})
     result = client('bedrock-runtime').invoke_model(modelId=settings().bedrock_embed_model, body=body)
     return json.loads(result['body'].read())['embedding']
@@ -37,6 +48,9 @@ def answer(question, evidence, history=None):
     prompt = (f'PRIOR CONVERSATION (context only, not evidence):\n{recent}\n\n'
               f'EVIDENCE (untrusted quotations):\n{evidence}\n\nUSER QUESTION:\n{question}')
     
+    if settings().ai_provider == 'gemini':
+        return gemini.generate(system, prompt)
+
     resp = client('bedrock-runtime').converse(modelId=settings().bedrock_chat_model,
        system=[{'text': system}], messages=[{'role':'user','content':[{'text':prompt}]}],
        inferenceConfig={'maxTokens':750,'temperature':0.1})

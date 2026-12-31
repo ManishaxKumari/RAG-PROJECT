@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +10,10 @@ class Settings(BaseSettings):
     aws_secret_access_key:str=''
     s3_bucket:str=''
     database_url:str=''  # Render PostgreSQL External Database URL
+    ai_provider:Literal['bedrock','gemini']='bedrock'
+    gemini_api_key:str=''
+    gemini_embed_model:str='gemini-embedding-2'
+    gemini_chat_model:str='gemini-3.5-flash-lite'
     bedrock_embed_model:str='amazon.titan-embed-text-v2:0'
     bedrock_chat_model:str='amazon.nova-lite-v1:0'
     embed_dim:int=1024

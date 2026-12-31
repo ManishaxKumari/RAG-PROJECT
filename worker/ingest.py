@@ -57,7 +57,7 @@ def process_s3_key(key):
         vectors=[]
         for i,(page,part) in enumerate(parts):
             vectors.append({'id':f'{doc["id"]}:{doc["current_version"]}:{i}',
-                'values':embed(part),'metadata':{'document_id':str(doc['id']),
+                'values':embed(part,doc['title']),'metadata':{'document_id':str(doc['id']),
                 'title':doc['title'],'page':page,'text':part,
                 'owner_sub':doc['owner_sub'],'allowed_groups':doc['allowed_groups']}})
         # Keep batches small; Pinecone metadata must fit the index's limits.

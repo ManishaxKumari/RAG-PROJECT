@@ -49,7 +49,9 @@ def index():
     return pc.Index(name)
 
 def namespace(tenant):
-    return 'tenant-' + tenant
+    # Vectors from different embedding models are not comparable, so keep them apart.
+    suffix = '' if settings().ai_provider == 'bedrock' else '-' + settings().ai_provider
+    return 'tenant-' + tenant + suffix
 
 @trace("upsert")
 def upsert(tenant, records):
